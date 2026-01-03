@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lean Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { primary: '#3b82f6' } } }
+        }
+    </script>
+    <style>
+        .dark { --bg: #1a1a2e; --card: #16213e; --text: #e4e4e7; }
+        body.dark { background: var(--bg); color: var(--text); }
+        .card { background: var(--card, #fff); }
+    </style>
+</head>
+<body class="dark min-h-screen p-4">
+    <div id="app" class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold text-primary">🚀 Lean Engine</h1>
+            <div class="flex gap-2">
+                <select id="lang" class="bg-gray-700 rounded px-2 py-1 text-sm" onchange="setLang(this.value)">
+                    <option value="en">English</option>
+                    <option value="zh">中文</option>
+                    <option value="ja">日本語</option>
+                </select>
+                <button onclick="toggleDark()" class="p-2 rounded bg-gray-700">🌙</button>
+            </div>
+        </header>
+
+        <!-- GPU Status -->
+        <div class="card rounded-lg p-4 mb-4">
+            <h2 class="text-lg font-semibold mb-2" data-i18n="gpu_status">GPU Status</h2>
+            <div id="gpu-status" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <!-- Backtest Form -->
+            <div class="card rounded-lg p-4">
+                <h2 class="text-lg font-semibold mb-4" data-i18n="new_backtest">New Backtest</h2>
+                <form id="backtest-form" class="space-y-3">
+                    <div>
+                        <label class="block text-sm mb-1" data-i18n="algorithm">Algorithm</label>
+                        <select id="algorithm" class="w-full bg-gray-700 rounded px-3 py-2"></select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-sm mb-1" data-i18n="start_date">Start Date</label>
+                            <input type="date" id="start-date" class="w-full bg-gray-700 rounded px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-sm mb-1" data-i18n="end_date">End Date</label>
+                            <input type="date" id="end-date" class="w-full bg-gray-700 rounded px-3 py-2">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm mb-1" data-i18n="cash">Initial Cash</label>
+                        <input type="number" id="cash" value="100000" class="w-full bg-gray-700 rounded px-3 py-2">
+                    </div>
+                    <button type="submit" class="w-full bg-primary hover:bg-blue-600 rounded py-2 font-semibold" data-i18n="run">Run Backtest</button>
+                </form>
+            </div>
+
+            <!-- Jobs -->
+            <div class="card rounded-lg p-4 lg:col-span-2">
+                <h2 class="text-lg font-semibold mb-4" data-i18n="jobs">Jobs</h2>
+                <div id="jobs" class="space-y-2 max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results-panel" class="card rounded-lg p-4 mt-4 hidden">
+            <h2 class="text-lg font-semibold mb-4" data-i18n="results">Results</h2>
+            <pre id="results" class="bg-gray-800 rounded p-4 overflow-auto max-h-96 text-sm"></pre>
+        </div>
+    </div>
+
+    <script>
+        const API = '';
+        const i18n = {
+            en: { gpu_status: 'GPU Status', new_backtest: 'New Backtest', algorithm: 'Algorithm', start_date: 'Start Date', end_date: 'End Date', cash: 'Initial Cash', run: 'Run Backtest', jobs: 'Jobs', results: 'Results', pending: 'Pending', running: 'Running', completed: 'Completed', failed: 'Failed' },
+            zh: { gpu_status: 'GPU 状态', new_backtest: '新建回测', algorithm: '算法', start_date: '开始日期', end_date: '结束日期', cash: '初始资金', run: '运行回测', jobs: '任务列表', results: '结果', pending: '等待中', running: '运行中', completed: '已完成', failed: '失败' },
+            ja: { gpu_status: 'GPU状態', new_backtest: '新規バックテスト', algorithm: 'アルゴリズム', start_date: '開始日', end_date: '終了日', cash: '初期資金', run: 'バックテスト実行', jobs: 'ジョブ', results: '結果', pending: '保留中', running: '実行中', completed: '完了', failed: '失敗' }
+        };
+        let currentLang = 'en';
+        let ws;
+
+        function setLang(lang) {
+            currentLang = lang;
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                el.textContent = i18n[lang][el.dataset.i18n] || el.dataset.i18n;
+            });
+        }
+
+        function toggleDark() {
+            document.body.classList.toggle('dark');
+        }
+
+        async function loadGPU() {
+            try {
+                const res = await fetch(`${API}/api/gpu/status`);
+                const data = await res.json();
+                const container = document.getElementById('gpu-status');
+                if (!data.available) {
+                    container.innerHTML = '<div class="text-gray-400">No GPU available</div>';
+                    return;
+                }
+                container.innerHTML = data.gpus.map(gpu => `
+                    <div class="bg-gray-800 rounded p-3">
+                        <div class="font-semibold">${gpu.name}</div>
+                        <div class="text-sm text-gray-400">Memory: ${gpu.memory_used_mb}/${gpu.memory_total_mb} MB (${gpu.memory_used_percent}%)</div>
+                        <div class="w-full bg-gray-700 rounded h-2 mt-2">
+                            <div class="bg-primary h-2 rounded" style="width:${gpu.memory_used_percent}%"></div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                document.getElementById('gpu-status').innerHTML = '<div class="text-red-400">Failed to load GPU status</div>';
+            }
+        }
+
+        async function loadAlgorithms() {
+            try {
+                const res = await fetch(`${API}/api/algorithms`);
+                const data = await res.json();
+                const select = document.getElementById('algorithm');
+                select.innerHTML = data.algorithms.map(a => `<option value="${a.name}" data-lang="${a.language}">${a.name} (${a.language})</option>`).join('');
+            } catch (e) {}
+        }
+
+        async function loadJobs() {
+            try {
+                const res = await fetch(`${API}/api/jobs`);
+                const data = await res.json();
+                renderJobs(data.jobs);
+            } catch (e) {}
+        }
+
+        function renderJobs(jobs) {
+            const container = document.getElementById('jobs');
+            if (!jobs.length) {
+                container.innerHTML = '<div class="text-gray-400">No jobs</div>';
+                return;
+            }
+            container.innerHTML = jobs.map(job => {
+                const statusColor = { pending: 'yellow', running: 'blue', completed: 'green', failed: 'red' }[job.status] || 'gray';
+                return `
+                    <div class="bg-gray-800 rounded p-3 flex justify-between items-center">
+                        <div>
+                            <div class="font-semibold">${job.job_id}</div>
+                            <div class="text-sm text-gray-400">${job.message || ''}</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-1 rounded text-xs bg-${statusColor}-500/20 text-${statusColor}-400">${i18n[currentLang][job.status] || job.status}</span>
+                            ${job.status === 'completed' ? `<button onclick="viewResults('${job.job_id}')" class="text-primary text-sm">View</button>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function viewResults(jobId) {
+            try {
+                const res = await fetch(`${API}/api/results/${jobId}`);
+                const data = await res.json();
+                document.getElementById('results').textContent = JSON.stringify(data, null, 2);
+                document.getElementById('results-panel').classList.remove('hidden');
+            } catch (e) {}
+        }
+
+        document.getElementById('backtest-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const algo = document.getElementById('algorithm');
+            const body = {
+                algorithm_name: algo.value,
+                algorithm_language: algo.selectedOptions[0]?.dataset.lang || 'Python',
+                start_date: document.getElementById('start-date').value || null,
+                end_date: document.getElementById('end-date').value || null,
+                cash: parseFloat(document.getElementById('cash').value) || 100000
+            };
+            try {
+                const res = await fetch(`${API}/api/backtest`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                await loadJobs();
+            } catch (e) {}
+        });
+
+        function connectWS() {
+            ws = new WebSocket(`ws://${location.host}/ws`);
+            ws.onmessage = (e) => {
+                const job = JSON.parse(e.data);
+                loadJobs();
+            };
+            ws.onclose = () => setTimeout(connectWS, 3000);
+        }
+
+        // Init
+        loadGPU();
+        loadAlgorithms();
+        loadJobs();
+        connectWS();
+        setInterval(loadGPU, 10000);
+        setInterval(loadJobs, 5000);
+    </script>
+</body>
+</html>

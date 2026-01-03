@@ -1,0 +1,40 @@
+# Environment
+.env
+*.env.local
+
+# Logs
+logs/
+*.log
+
+# Data directories
+data/
+results/
+algorithms/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+*.so
+.eggs/
+*.egg-info/
+venv/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+*.tar
+
+# Temp
+tmp/
+temp/

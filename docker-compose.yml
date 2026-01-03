@@ -1,0 +1,35 @@
+services:
+  lean:
+    build: .
+    image: neosun/lean:latest
+    container_name: lean-engine
+    restart: unless-stopped
+    ports:
+      - "8280:80"
+      - "8281:8000"
+      - "8282:8001"
+    volumes:
+      - ./data:/Lean/Data
+      - ./results:/Lean/Results
+      - ./algorithms:/Lean/Algorithms
+      - ./logs:/app/logs
+    environment:
+      - MODE=all
+      - GPU_AUTO_SELECT=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=8001
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - lean-network
+
+networks:
+  lean-network:
+    driver: bridge
